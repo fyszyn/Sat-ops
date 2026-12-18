@@ -1,0 +1,6 @@
+{
+  "name": "Space Inspector Control",
+  "description": "Autonomous satellite inspection telemetry, 2D spacecraft map, multi-camera feed, and mission replay dashboard for Space Inspector.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

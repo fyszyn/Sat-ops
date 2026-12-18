@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  [data-theme="mission-control"] {
+    --bg: #0F141B;
+    --panel: #18202B;
+    --panel-alt: #131A23;
+    --accent: #38BDF8;
+    --accent-ink: #38BDF8;
+    --accent-contrast: #08131E;
+    --alert: #F25418;
+    --text-primary: #F1F5F9;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --border: #263244;
+    --grid-line: rgba(148, 163, 184, 0.12);
+    --sat-body: #1E293B;
+    --sat-panel: #13253A;
+    --sat-stroke: #475569;
+    --ok: #22C55E;
+    --warn: #F59E0B;
+    --err: #EF4444;
+    color-scheme: dark;
+  }
+
+  [data-theme="orbital-blueprint"] {
+    --bg: #F4F5F6;
+    --panel: #E4E5E7;
+    --panel-alt: #FFFFFF;
+    --accent: #F97316;
+    --accent-ink: #C2410C;
+    --accent-contrast: #111827;
+    --alert: #C93B08;
+    --text-primary: #111827;
+    --text-secondary: #374151;
+    --text-muted: #4B5563;
+    --border: #C8CDD3;
+    --grid-line: rgba(17, 24, 39, 0.08);
+    --sat-body: #D1D5DB;
+    --sat-panel: #DCE7F3;
+    --sat-stroke: #4B5563;
+    --ok: #15803D;
+    --warn: #B45309;
+    --err: #B91C1C;
+    color-scheme: light;
+  }
+
+  [data-theme="astrobee-deck"] {
+    --bg: #16181C;
+    --panel: #22262C;
+    --panel-alt: #1B1E24;
+    --accent: #A4C639;
+    --accent-ink: #A4C639;
+    --accent-contrast: #111606;
+    --alert: #F2541B;
+    --text-primary: #F3F4F6;
+    --text-secondary: #9CA3AF;
+    --text-muted: #71717A;
+    --border: #323842;
+    --grid-line: rgba(164, 198, 57, 0.09);
+    --sat-body: #2A3038;
+    --sat-panel: #1F2922;
+    --sat-stroke: #525B68;
+    --ok: #22C55E;
+    --warn: #F59E0B;
+    --err: #EF4444;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.font-mono-tabular {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom precision range scrubber */
+input[type="range"].telemetry-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].telemetry-scrubber::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+input[type="range"].telemetry-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 4px;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].telemetry-scrubber::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].telemetry-scrubber::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+input[type="range"].telemetry-scrubber::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-report-shell {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
+  .print-report-card {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    --bg: #ffffff;
+    --panel: #f8fafc;
+    --panel-alt: #ffffff;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #475569;
+    --border: #cbd5e1;
+    --accent: #0284c7;
+    --accent-ink: #0369a1;
+    --alert: #dc2626;
+    --warn: #b45309;
+    --ok: #15803d;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
