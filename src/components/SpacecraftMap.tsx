@@ -1,8 +1,7 @@
 import type { Finding, ReplayFrame } from '../types/mission';
 import {
   MAP_VIEWBOX,
-  findDetectionFrameIndex,
-  getDetectedFindingIdsUpToFrame,
+  getObservedFindingsUpToFrame,
   mapWorldToSvg,
 } from '../utils/missionLogic';
 
@@ -13,18 +12,9 @@ interface SpacecraftMapProps {
   onSelectFrame: (index: number) => void;
 }
 
-interface WaypointMarker {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  frameIndex: number;
-}
-
 export function SpacecraftMap({
   frames,
   activeFrameIndex,
-  findings,
   onSelectFrame,
 }: SpacecraftMapProps) {
   const activeFrame = frames[activeFrameIndex] ?? frames[0];
@@ -32,24 +22,9 @@ export function SpacecraftMap({
     activeFrame.waypoint.x,
     activeFrame.waypoint.y,
   );
-  const detectedIds = getDetectedFindingIdsUpToFrame(frames, activeFrameIndex);
+  const observedFindings = getObservedFindingsUpToFrame(frames, activeFrameIndex);
 
-  // Deduplicate unique waypoint coordinates W1-W6 for clean labels
-  const waypointMap = new Map<string, WaypointMarker>();
-  frames.forEach((frame, idx) => {
-    if (!waypointMap.has(frame.waypoint.id)) {
-      waypointMap.set(frame.waypoint.id, {
-        id: frame.waypoint.id,
-        label: frame.waypoint.name,
-        x: frame.waypoint.x,
-        y: frame.waypoint.y,
-        frameIndex: idx,
-      });
-    }
-  });
-  const uniqueWaypoints = Array.from(waypointMap.values());
-
-  // Full planned trajectory path points
+  // Full planned lawnmower trajectory polyline from frames[]
   const fullPathPoints = frames
     .map((f) => {
       const p = mapWorldToSvg(f.waypoint.x, f.waypoint.y);
@@ -66,10 +41,38 @@ export function SpacecraftMap({
     })
     .join(' ');
 
-  const radFinding = findings.find((f) => f.panel_id === 'RAD_1');
-  const stbdFinding = findings.find((f) => f.panel_id === 'PANEL_STBD_B');
-
   const center = mapWorldToSvg(0, 0);
+
+  // Group frames that share identical SVG coordinates (e.g., W1 & W18 at DOCK)
+  const dockIds = frames
+    .filter(
+      (f) =>
+        f.waypoint.x === frames[0].waypoint.x &&
+        f.waypoint.y === frames[0].waypoint.y,
+    )
+    .map((f) => f.waypoint.id);
+
+  // Label offsets carefully positioned around the serpentine grid so all 18 labels read cleanly
+  const getLabelLayout = (
+    frame: ReplayFrame,
+  ): { dx: number; dy: number; anchor: 'start' | 'middle' | 'end'; text: string } => {
+    const { id, x, y } = frame.waypoint;
+    if (dockIds.includes(id) && dockIds.length > 1) {
+      return {
+        dx: 0,
+        dy: 20,
+        anchor: 'middle',
+        text: `${dockIds[0]}/${dockIds[dockIds.length - 1]}`,
+      };
+    }
+    if (id === 'W2') return { dx: 0, dy: -11, anchor: 'middle', text: id };
+    if (id === 'W9') return { dx: 0, dy: 16, anchor: 'middle', text: id };
+    if (y > 2.0) return { dx: 0, dy: -26, anchor: 'middle', text: id };
+    if (x < -2.5) return { dx: -26, dy: 4, anchor: 'end', text: id };
+    if (x < 0) return { dx: 24, dy: 4, anchor: 'start', text: id };
+    if (x > 2.5) return { dx: 26, dy: 4, anchor: 'start', text: id };
+    return { dx: -24, dy: 4, anchor: 'end', text: id };
+  };
 
   return (
     <section
@@ -82,11 +85,11 @@ export function SpacecraftMap({
             Spacecraft Inspection Map
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Top-down orbital bus layout and waypoint trajectory (W1–W6)
+            Full-coverage serpentine lawnmower sweep (W1–W{frames.length})
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-mono-tabular text-[var(--text-secondary)]">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-[var(--text-secondary)]">
           <span>
             POS:{' '}
             <strong className="text-[var(--text-primary)]">
@@ -126,17 +129,6 @@ export function SpacecraftMap({
                 strokeWidth="1"
               />
             </pattern>
-            <marker
-              id="robot-heading"
-              viewBox="0 0 10 10"
-              refX="6"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
-            </marker>
           </defs>
 
           {/* Coordinate grid backdrop */}
@@ -164,23 +156,23 @@ export function SpacecraftMap({
             strokeDasharray="4 4"
           />
 
-          {/* Port Solar Wing: PANEL_PORT_A */}
+          {/* Port Solar Wing: PANEL_PORT_A (frames W3-W8: x in [-3.4,-1.8], y in [-1.2,1.2]) */}
           <g>
-            {/* Truss */}
+            {/* Truss connecting to Core Bus */}
             <rect
-              x={236}
+              x={224}
               y={center.sy - 8}
-              width={46}
+              width={50}
               height={16}
               fill="var(--sat-body)"
               stroke="var(--sat-stroke)"
               strokeWidth="1.5"
             />
             <rect
-              x={76}
-              y={center.sy - 64}
-              width={162}
-              height={128}
+              x={82}
+              y={102}
+              width={142}
+              height={176}
               rx={4}
               fill="var(--sat-panel)"
               stroke={
@@ -192,38 +184,40 @@ export function SpacecraftMap({
                 activeFrame.waypoint.panel_id === 'PANEL_PORT_A' ? 2.5 : 1.5
               }
             />
-            {/* Solar cell sub-grid */}
-            {[0, 1, 2, 3].map((col) => (
+            {[1, 2, 3].map((col) => (
               <line
                 key={`port-col-${col}`}
-                x1={76 + (col + 1) * 32.4}
-                y1={center.sy - 64}
-                x2={76 + (col + 1) * 32.4}
-                y2={center.sy + 64}
+                x1={82 + col * 35.5}
+                y1={102}
+                x2={82 + col * 35.5}
+                y2={278}
                 stroke="var(--grid-line)"
                 strokeWidth="1"
               />
             ))}
-            <line
-              x1={76}
-              y1={center.sy}
-              x2={238}
-              y2={center.sy}
-              stroke="var(--sat-stroke)"
-              strokeWidth="1.2"
-            />
+            {[1, 2].map((row) => (
+              <line
+                key={`port-row-${row}`}
+                x1={82}
+                y1={102 + row * 58.6}
+                x2={224}
+                y2={102 + row * 58.6}
+                stroke="var(--grid-line)"
+                strokeWidth="1"
+              />
+            ))}
             <rect
-              x={111}
-              y={center.sy + 34}
+              x={107}
+              y={76}
               width={92}
               height={18}
               rx={3}
               fill="var(--panel-alt)"
-              opacity="0.88"
+              opacity="0.92"
             />
             <text
-              x={157}
-              y={center.sy + 47}
+              x={153}
+              y={89}
               textAnchor="middle"
               fill="var(--text-primary)"
               fontSize="10.5"
@@ -234,22 +228,22 @@ export function SpacecraftMap({
             </text>
           </g>
 
-          {/* Starboard Solar Wing: PANEL_STBD_B */}
+          {/* Starboard Solar Wing: PANEL_STBD_B (frames W12-W17: x in [1.8,3.4], y in [-1.2,1.2]) */}
           <g>
             <rect
-              x={358}
+              x={366}
               y={center.sy - 8}
-              width={46}
+              width={50}
               height={16}
               fill="var(--sat-body)"
               stroke="var(--sat-stroke)"
               strokeWidth="1.5"
             />
             <rect
-              x={402}
-              y={center.sy - 64}
-              width={162}
-              height={128}
+              x={416}
+              y={102}
+              width={142}
+              height={176}
               rx={4}
               fill="var(--sat-panel)"
               stroke={
@@ -261,37 +255,40 @@ export function SpacecraftMap({
                 activeFrame.waypoint.panel_id === 'PANEL_STBD_B' ? 2.5 : 1.5
               }
             />
-            {[0, 1, 2, 3].map((col) => (
+            {[1, 2, 3].map((col) => (
               <line
                 key={`stbd-col-${col}`}
-                x1={402 + (col + 1) * 32.4}
-                y1={center.sy - 64}
-                x2={402 + (col + 1) * 32.4}
-                y2={center.sy + 64}
+                x1={416 + col * 35.5}
+                y1={102}
+                x2={416 + col * 35.5}
+                y2={278}
                 stroke="var(--grid-line)"
                 strokeWidth="1"
               />
             ))}
-            <line
-              x1={402}
-              y1={center.sy}
-              x2={564}
-              y2={center.sy}
-              stroke="var(--sat-stroke)"
-              strokeWidth="1.2"
-            />
+            {[1, 2].map((row) => (
+              <line
+                key={`stbd-row-${row}`}
+                x1={416}
+                y1={102 + row * 58.6}
+                x2={558}
+                y2={102 + row * 58.6}
+                stroke="var(--grid-line)"
+                strokeWidth="1"
+              />
+            ))}
             <rect
-              x={437}
-              y={center.sy + 34}
+              x={441}
+              y={76}
               width={92}
               height={18}
               rx={3}
               fill="var(--panel-alt)"
-              opacity="0.88"
+              opacity="0.92"
             />
             <text
-              x={483}
-              y={center.sy + 47}
+              x={487}
+              y={89}
               textAnchor="middle"
               fill="var(--text-primary)"
               fontSize="10.5"
@@ -302,21 +299,21 @@ export function SpacecraftMap({
             </text>
           </g>
 
-          {/* Radiator Panel: RAD_1 (North) */}
+          {/* Radiator Panel: RAD_1 (frames W10-W11: x in [-0.6,0.6], y = 2.2) */}
           <g>
             <rect
               x={center.sx - 5}
-              y={104}
+              y={82}
               width={10}
-              height={42}
+              height={38}
               fill="var(--sat-body)"
               stroke="var(--sat-stroke)"
               strokeWidth="1.5"
             />
             <rect
-              x={center.sx - 54}
-              y={66}
-              width={108}
+              x={254}
+              y={42}
+              width={132}
               height={40}
               rx={4}
               fill="var(--sat-body)"
@@ -327,30 +324,29 @@ export function SpacecraftMap({
               }
               strokeWidth={activeFrame.waypoint.panel_id === 'RAD_1' ? 2.5 : 1.5}
             />
-            {/* Radiator fins */}
-            {[-36, -18, 0, 18, 36].map((dx) => (
+            {[-48, -32, -16, 0, 16, 32, 48].map((dx) => (
               <line
                 key={`rad-fin-${dx}`}
                 x1={center.sx + dx}
-                y1={72}
+                y1={48}
                 x2={center.sx + dx}
-                y2={100}
+                y2={76}
                 stroke="var(--grid-line)"
                 strokeWidth="2"
               />
             ))}
             <rect
-              x={center.sx + 2}
-              y={77}
+              x={392}
+              y={53}
               width={44}
               height={18}
               rx={3}
               fill="var(--panel-alt)"
-              opacity="0.9"
+              opacity="0.92"
             />
             <text
-              x={center.sx + 24}
-              y={90}
+              x={414}
+              y={66}
               textAnchor="middle"
               fill="var(--text-primary)"
               fontSize="10.5"
@@ -361,23 +357,27 @@ export function SpacecraftMap({
             </text>
           </g>
 
-          {/* Core Spacecraft Bus */}
+          {/* Core Spacecraft Bus (frames W2 & W9: y = -1.0, +1.0) */}
           <g>
             <rect
-              x={center.sx - 44}
-              y={center.sy - 48}
-              width={88}
-              height={96}
+              x={274}
+              y={120}
+              width={92}
+              height={140}
               rx={6}
               fill="var(--sat-body)"
-              stroke="var(--sat-stroke)"
-              strokeWidth="2"
+              stroke={
+                activeFrame.waypoint.panel_id === 'CORE_BUS'
+                  ? 'var(--accent)'
+                  : 'var(--sat-stroke)'
+              }
+              strokeWidth={activeFrame.waypoint.panel_id === 'CORE_BUS' ? 2.5 : 2}
             />
             <rect
-              x={center.sx - 28}
-              y={center.sy - 32}
-              width={56}
-              height={64}
+              x={288}
+              y={150}
+              width={64}
+              height={80}
               rx={3}
               fill="none"
               stroke="var(--grid-line)"
@@ -400,32 +400,32 @@ export function SpacecraftMap({
           <g>
             <rect
               x={center.sx - 24}
-              y={center.sy + 48}
+              y={260}
               width={48}
               height={26}
               rx={3}
               fill="var(--sat-body)"
               stroke={
-                activeFrame.waypoint.id === 'W1'
+                activeFrame.waypoint.panel_id === null
                   ? 'var(--accent)'
                   : 'var(--sat-stroke)'
               }
-              strokeWidth={activeFrame.waypoint.id === 'W1' ? 2 : 1.5}
+              strokeWidth={activeFrame.waypoint.panel_id === null ? 2 : 1.5}
             />
             <circle
               cx={center.sx}
-              cy={center.sy + 61}
-              r={7}
+              cy={273}
+              r={6.5}
               fill="none"
               stroke="var(--sat-stroke)"
               strokeWidth="1.5"
             />
             <text
               x={center.sx + 34}
-              y={center.sy + 65}
+              y={277}
               textAnchor="start"
               fill="var(--text-secondary)"
-              fontSize="11"
+              fontSize="10.5"
               fontFamily="IBM Plex Mono, monospace"
               fontWeight="600"
             >
@@ -433,80 +433,14 @@ export function SpacecraftMap({
             </text>
           </g>
 
-          {/* Defect Marker on RAD_1 (7.0mm Dent) */}
-          {radFinding && (
-            <g
-              data-testid="defect-marker-RAD_1"
-              onClick={() => {
-                const idx = findDetectionFrameIndex(frames, radFinding.id);
-                if (idx >= 0) onSelectFrame(idx);
-              }}
-              className="cursor-pointer"
-              opacity={detectedIds.has(radFinding.id) ? 1 : 0.78}
-            >
-              <circle
-                cx={center.sx - 24}
-                cy={86}
-                r={10}
-                fill="rgba(245, 158, 11, 0.24)"
-                stroke="var(--warn)"
-                strokeWidth="2"
-              />
-              <text
-                x={center.sx - 24}
-                y={90}
-                textAnchor="middle"
-                fill="var(--warn)"
-                fontSize="11"
-                fontFamily="IBM Plex Mono, monospace"
-                fontWeight="700"
-              >
-                !
-              </text>
-            </g>
-          )}
-
-          {/* Defect Marker on PANEL_STBD_B (Hotspot) */}
-          {stbdFinding && (
-            <g
-              data-testid="defect-marker-PANEL_STBD_B"
-              onClick={() => {
-                const idx = findDetectionFrameIndex(frames, stbdFinding.id);
-                if (idx >= 0) onSelectFrame(idx);
-              }}
-              className="cursor-pointer"
-              opacity={detectedIds.has(stbdFinding.id) ? 1 : 0.78}
-            >
-              <circle
-                cx={468}
-                cy={center.sy - 24}
-                r={11}
-                fill="rgba(242, 84, 24, 0.24)"
-                stroke="var(--alert)"
-                strokeWidth="2"
-              />
-              <text
-                x={468}
-                y={center.sy - 20}
-                textAnchor="middle"
-                fill="var(--alert)"
-                fontSize="11"
-                fontFamily="IBM Plex Mono, monospace"
-                fontWeight="700"
-              >
-                ▲
-              </text>
-            </g>
-          )}
-
-          {/* Planned Mission Path */}
+          {/* Planned Mission Lawnmower Path */}
           <polyline
             points={fullPathPoints}
             fill="none"
             stroke="var(--text-muted)"
-            strokeWidth="1.75"
-            strokeDasharray="6 5"
-            opacity="0.7"
+            strokeWidth="1.5"
+            strokeDasharray="5 4"
+            opacity="0.65"
           />
 
           {/* Traveled Mission Path */}
@@ -515,36 +449,31 @@ export function SpacecraftMap({
               points={completedPathPoints}
               fill="none"
               stroke="var(--accent)"
-              strokeWidth="2.5"
+              strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           )}
 
-          {/* Waypoint Nodes W1-W6 */}
-          {uniqueWaypoints.map((wp) => {
-            const { sx, sy } = mapWorldToSvg(wp.x, wp.y);
-            const isCurrent = activeFrame.waypoint.id === wp.id;
-            const isVisited =
-              frames.findIndex((f) => f.waypoint.id === wp.id) <=
-              activeFrameIndex;
-
-            // Place label cleanly outside the path loop
-            const labelOffsetX = wp.x < 0 ? -16 : wp.x > 0 ? 16 : 0;
-            const labelOffsetY = wp.y > 1.5 ? -16 : wp.y < -1.5 ? 20 : 4;
-            const anchor =
-              wp.x < 0 ? 'end' : wp.x > 0 ? 'start' : 'middle';
+          {/* All Dynamic Waypoint Nodes from frames[] */}
+          {frames.map((frame, idx) => {
+            const { sx, sy } = mapWorldToSvg(frame.waypoint.x, frame.waypoint.y);
+            const isCurrent = idx === activeFrameIndex;
+            const isVisited = idx <= activeFrameIndex;
+            const isSecondDock =
+              dockIds.length > 1 && frame.waypoint.id === dockIds[dockIds.length - 1];
+            const layout = getLabelLayout(frame);
 
             return (
               <g
-                key={wp.id}
-                onClick={() => onSelectFrame(wp.frameIndex)}
+                key={`wp-node-${frame.waypoint.id}-${idx}`}
+                onClick={() => onSelectFrame(idx)}
                 className="cursor-pointer"
               >
                 <circle
                   cx={sx}
                   cy={sy}
-                  r={isCurrent ? 7 : 5}
+                  r={isCurrent ? 6.5 : 4.2}
                   fill={
                     isCurrent
                       ? 'var(--accent)'
@@ -557,20 +486,90 @@ export function SpacecraftMap({
                       ? 'var(--accent)'
                       : 'var(--text-muted)'
                   }
+                  strokeWidth="1.8"
+                />
+                {!isSecondDock && (
+                  <text
+                    x={sx + layout.dx}
+                    y={sy + layout.dy}
+                    textAnchor={layout.anchor}
+                    fill={
+                      isCurrent ? 'var(--accent-ink)' : 'var(--text-secondary)'
+                    }
+                    fontSize="9.5"
+                    fontFamily="IBM Plex Mono, monospace"
+                    fontWeight={isCurrent ? '700' : '500'}
+                  >
+                    {layout.text}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* Dynamic Defect Markers — ONLY rendered once discovered at or before activeFrameIndex */}
+          {observedFindings.map(({ finding, discoveryFrameIndex }) => {
+            const fFrame = frames[discoveryFrameIndex];
+            if (!fFrame) return null;
+            const pos = mapWorldToSvg(fFrame.waypoint.x, fFrame.waypoint.y);
+
+            const isCritical = finding.severity === 'CRITICAL';
+            const isHigh = finding.severity === 'HIGH';
+            const color = isCritical
+              ? 'var(--alert)'
+              : isHigh
+                ? '#FB923C'
+                : 'var(--warn)';
+            const bgFill = isCritical
+              ? 'rgba(242, 84, 24, 0.28)'
+              : isHigh
+                ? 'rgba(251, 146, 60, 0.26)'
+                : 'rgba(245, 158, 11, 0.24)';
+            const glyph = isCritical ? '▲' : isHigh ? '◆' : '!';
+
+            // Offset marker slightly inward from the waypoint circle so both remain legible
+            const offsetX =
+              finding.panel_id === 'PANEL_PORT_A'
+                ? 24
+                : finding.panel_id === 'PANEL_STBD_B'
+                  ? -24
+                  : 26;
+            const offsetY = finding.panel_id === 'RAD_1' ? 0 : -14;
+
+            return (
+              <g
+                key={`defect-marker-${finding.id}`}
+                data-testid={`defect-marker-${finding.panel_id}`}
+                onClick={() => onSelectFrame(discoveryFrameIndex)}
+                className="cursor-pointer"
+              >
+                <line
+                  x1={pos.sx}
+                  y1={pos.sy}
+                  x2={pos.sx + offsetX}
+                  y2={pos.sy + offsetY}
+                  stroke={color}
+                  strokeWidth="1.2"
+                  strokeDasharray="2 2"
+                />
+                <circle
+                  cx={pos.sx + offsetX}
+                  cy={pos.sy + offsetY}
+                  r={10.5}
+                  fill={bgFill}
+                  stroke={color}
                   strokeWidth="2"
                 />
                 <text
-                  x={sx + labelOffsetX}
-                  y={sy + labelOffsetY}
-                  textAnchor={anchor}
-                  fill={
-                    isCurrent ? 'var(--accent-ink)' : 'var(--text-secondary)'
-                  }
+                  x={pos.sx + offsetX}
+                  y={pos.sy + offsetY + 4}
+                  textAnchor="middle"
+                  fill={color}
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
-                  fontWeight={isCurrent ? '700' : '500'}
+                  fontWeight="700"
                 >
-                  {wp.id}
+                  {glyph}
                 </text>
               </g>
             );
@@ -584,71 +583,90 @@ export function SpacecraftMap({
               transition: 'transform 350ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
-            {/* Sensor FOV wedge */}
             <polygon
               points="0,0 32,-12 32,12"
               fill="var(--accent)"
               opacity="0.18"
             />
-            {/* Robot chassis */}
             <rect
-              x={-11}
-              y={-11}
-              width={22}
-              height={22}
-              rx={5}
+              x={-10}
+              y={-10}
+              width={20}
+              height={20}
+              rx={4.5}
               fill="var(--accent)"
               stroke="var(--bg)"
               strokeWidth="2"
             />
-            {/* Nose / heading indicator */}
-            <polygon points="8,-5 16,0 8,5" fill="var(--bg)" />
-            <circle cx={0} cy={0} r={3.5} fill="var(--bg)" />
+            <polygon points="7,-4.5 15,0 7,4.5" fill="var(--bg)" />
+            <circle cx={0} cy={0} r={3} fill="var(--bg)" />
           </g>
         </svg>
 
-        {/* Accessible Waypoint Quick-Jump & Map Legend */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {uniqueWaypoints.map((wp) => {
-              const isCurrent = activeFrame.waypoint.id === wp.id;
+        {/* Dynamic Waypoint Bar (W1-W18) & Map Legend */}
+        <div className="mt-3 flex flex-col gap-3 text-xs">
+          <div
+            data-testid="waypoint-pill-bar"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {frames.map((frame, idx) => {
+              const isCurrent = idx === activeFrameIndex;
+              const hasDefectHere = frame.new_findings.length > 0;
+              const isVisited = idx <= activeFrameIndex;
               return (
                 <button
-                  key={`jump-${wp.id}`}
+                  key={`jump-${frame.waypoint.id}-${idx}`}
                   type="button"
-                  onClick={() => onSelectFrame(wp.frameIndex)}
+                  onClick={() => onSelectFrame(idx)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`rounded border px-2 py-1 font-mono-tabular transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                  title={`${frame.waypoint.id} ${frame.waypoint.name} (${frame.waypoint.x.toFixed(1)}, ${frame.waypoint.y.toFixed(1)})`}
+                  className={`rounded border px-2 py-1 text-[11px] font-mono-tabular transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                     isCurrent
-                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold'
-                      : 'border-[var(--border)] bg-[var(--panel-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] font-bold'
+                      : hasDefectHere && isVisited
+                        ? 'border-[var(--alert)]/70 bg-[var(--alert)]/15 text-[var(--text-primary)] font-semibold'
+                        : isVisited
+                          ? 'border-[var(--accent)]/40 bg-[var(--panel-alt)] text-[var(--text-primary)]'
+                          : 'border-[var(--border)] bg-[var(--panel-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {wp.id} {wp.label}
+                  {frame.waypoint.id}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[var(--text-secondary)] font-mono-tabular">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--accent)]"
-              />
-              Inspector Robot
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="text-[var(--alert)] font-bold">
-                ▲
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--text-secondary)] font-mono-tabular">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--accent)]"
+                />
+                Inspector Robot
               </span>
-              Hotspot Defect
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="text-[var(--warn)] font-bold">
-                !
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="text-[#FB923C] font-bold">
+                  ◆
+                </span>
+                Crack (W5)
               </span>
-              Dent Defect
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="text-[var(--warn)] font-bold">
+                  !
+                </span>
+                Dent (W10)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="text-[var(--alert)] font-bold">
+                  ▲
+                </span>
+                Hotspot (W14)
+              </span>
+            </div>
+
+            <span>
+              {observedFindings.length}/3 logged
             </span>
           </div>
         </div>

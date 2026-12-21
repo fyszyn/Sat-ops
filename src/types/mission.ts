@@ -16,12 +16,12 @@ export type SeverityLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
 export type CameraMode = 'RGB CAM' | 'THERMAL' | 'DEPTH';
 
-export type ThemePresetId =
-  | 'mission-control'
-  | 'orbital-blueprint'
-  | 'astrobee-deck';
-
-export type PanelId = 'PANEL_PORT_A' | 'RAD_1' | 'PANEL_STBD_B' | null;
+export type PanelId =
+  | 'PANEL_PORT_A'
+  | 'CORE_BUS'
+  | 'RAD_1'
+  | 'PANEL_STBD_B'
+  | null;
 
 export interface Waypoint {
   id: string;
@@ -86,11 +86,13 @@ export interface Finding {
   id: string;
   panel_id: Exclude<PanelId, null>;
   kind: string;
+  crack_cm?: number;
   dent_mm?: number;
   peak_temp_c?: number;
   severity_score: number;
   severity: SeverityLevel;
   yolo_conf: number;
+  sensor?: CameraMode;
   note: string;
 }
 

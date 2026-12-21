@@ -188,6 +188,63 @@ export function CameraSwitcher({
             {/* Surface Substrate */}
             {spec.panelId === 'RAD_1' ? (
               <rect width="480" height="270" fill="url(#radiator-fins)" />
+            ) : spec.panelId === 'CORE_BUS' ? (
+              <g>
+                <rect
+                  width="480"
+                  height="270"
+                  fill={
+                    activeMode === 'RGB CAM'
+                      ? '#1C222D'
+                      : activeMode === 'THERMAL'
+                        ? '#1D183A'
+                        : '#111B24'
+                  }
+                />
+                {/* Avionics MLI Foil Panels & Fastener Grid */}
+                {[120, 240, 360].map((lx) => (
+                  <line
+                    key={`bus-v-${lx}`}
+                    x1={lx}
+                    y1={0}
+                    x2={lx}
+                    y2={270}
+                    stroke="rgba(148,163,184,0.18)"
+                    strokeWidth="1.5"
+                  />
+                ))}
+                {[90, 180].map((ly) => (
+                  <line
+                    key={`bus-h-${ly}`}
+                    x1={0}
+                    y1={ly}
+                    x2={480}
+                    y2={ly}
+                    stroke="rgba(148,163,184,0.18)"
+                    strokeWidth="1.5"
+                  />
+                ))}
+                <circle
+                  cx="240"
+                  cy="135"
+                  r="34"
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="1.4"
+                  strokeDasharray="4 4"
+                  opacity="0.7"
+                />
+                <text
+                  x="240"
+                  y="139"
+                  textAnchor="middle"
+                  fill="#94A3B8"
+                  fontSize="10"
+                  fontFamily="IBM Plex Mono, monospace"
+                >
+                  BUS HULL NOMINAL
+                </text>
+              </g>
             ) : spec.panelId === 'DOCK' ? (
               <g>
                 <rect width="480" height="270" fill="#141B24" />
@@ -266,7 +323,7 @@ export function CameraSwitcher({
                       strokeWidth="1.5"
                       strokeDasharray="6 3"
                     />
-                    <rect x="142" y="36" width="136" height="18" fill="#0F172A" opacity="0.88" />
+                    <rect x="142" y="36" width="164" height="18" fill="#0F172A" opacity="0.88" />
                     <text
                       x="148"
                       y="49"
@@ -275,7 +332,7 @@ export function CameraSwitcher({
                       fontFamily="IBM Plex Mono, monospace"
                       fontWeight="600"
                     >
-                      CRACK · PANEL_PORT_A
+                      14.2 cm CRACK · PORT_A
                     </text>
                   </>
                 )}

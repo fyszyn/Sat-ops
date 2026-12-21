@@ -1,55 +1,11 @@
 import type {
+  CameraMode,
   Finding,
   PanelId,
   ReplayFrame,
   SensorName,
   SeverityLevel,
-  ThemePresetId,
 } from '../types/mission';
-
-export interface ThemePreset {
-  id: ThemePresetId;
-  label: string;
-  shortLabel: string;
-  bg: string;
-  panel: string;
-  accent: string;
-  alert: string;
-  isLight: boolean;
-}
-
-export const THEME_PRESETS: ThemePreset[] = [
-  {
-    id: 'mission-control',
-    label: 'Mission Control (Dark)',
-    shortLabel: 'Mission Control',
-    bg: '#0F141B',
-    panel: '#18202B',
-    accent: '#38BDF8',
-    alert: '#F25418',
-    isLight: false,
-  },
-  {
-    id: 'orbital-blueprint',
-    label: 'Orbital Blueprint (Light)',
-    shortLabel: 'Orbital Blueprint',
-    bg: '#F4F5F6',
-    panel: '#E4E5E7',
-    accent: '#F97316',
-    alert: '#C93B08',
-    isLight: true,
-  },
-  {
-    id: 'astrobee-deck',
-    label: 'Astrobee Flight Deck',
-    shortLabel: 'Astrobee Deck',
-    bg: '#16181C',
-    panel: '#22262C',
-    accent: '#A4C639',
-    alert: '#F2541B',
-    isLight: false,
-  },
-];
 
 export const SENSOR_DEFINITIONS: ReadonlyArray<{
   key: SensorName;
@@ -81,20 +37,61 @@ export function sortFindingsBySeverity(findings: readonly Finding[]): Finding[] 
   });
 }
 
-export function getDetectedFindingIdsUpToFrame(
+export function getSensorForFinding(finding: Finding): CameraMode {
+  if (finding.sensor) {
+    return finding.sensor;
+  }
+  if (finding.kind === 'hotspot') return 'THERMAL';
+  if (finding.kind === 'dent') return 'DEPTH';
+  return 'RGB CAM';
+}
+
+export interface ObservedFinding {
+  finding: Finding;
+  discoveryFrameIndex: number;
+  discoveryTs: number;
+  discoveryWaypointId: string;
+  isNewOnCurrentFrame: boolean;
+}
+
+export function getObservedFindingsUpToFrame(
   frames: readonly ReplayFrame[],
   frameIndex: number,
-): Set<string> {
-  const detected = new Set<string>();
+): ObservedFinding[] {
+  const byId = new Map<string, ObservedFinding>();
   const clampedEnd = Math.min(Math.max(frameIndex, 0), frames.length - 1);
+
   for (let i = 0; i <= clampedEnd; i += 1) {
     const frame = frames[i];
     if (!frame) continue;
     for (const finding of frame.new_findings) {
-      detected.add(finding.id);
+      if (!byId.has(finding.id)) {
+        byId.set(finding.id, {
+          finding,
+          discoveryFrameIndex: i,
+          discoveryTs: frame.ts,
+          discoveryWaypointId: frame.waypoint.id,
+          isNewOnCurrentFrame: i === clampedEnd,
+        });
+      }
     }
   }
-  return detected;
+
+  return Array.from(byId.values()).sort((a, b) => {
+    if (b.finding.severity_score !== a.finding.severity_score) {
+      return b.finding.severity_score - a.finding.severity_score;
+    }
+    return SEVERITY_RANK[b.finding.severity] - SEVERITY_RANK[a.finding.severity];
+  });
+}
+
+export function getDetectedFindingIdsUpToFrame(
+  frames: readonly ReplayFrame[],
+  frameIndex: number,
+): Set<string> {
+  return new Set(
+    getObservedFindingsUpToFrame(frames, frameIndex).map((item) => item.finding.id),
+  );
 }
 
 export function findDetectionFrameIndex(
@@ -145,13 +142,17 @@ export function getCameraPreviewSpec(
   findings: readonly Finding[],
 ): CameraPreviewSpec {
   if (panelId === 'PANEL_PORT_A') {
+    const crackFinding = findings.find(
+      (f) => f.panel_id === 'PANEL_PORT_A' && f.kind === 'crack',
+    );
+    const crackCm = crackFinding?.crack_cm ?? 14.2;
     return {
       panelId: 'PANEL_PORT_A',
       title: 'Port Solar Array A',
-      defectTag: 'Surface Crack · Micro-fracture',
+      defectTag: `${crackCm.toFixed(1)} cm Hairline Crack`,
       hasDefect: true,
       defectKind: 'crack',
-      rgbCaption: 'Hairline photovoltaic cell crack across Array A-03',
+      rgbCaption: `${crackCm.toFixed(1)} cm hairline photovoltaic crack across Array A-03`,
       thermalPeakC: 34.2,
       thermalAmbientC: 27.8,
       thermalCaption: 'Nominal thermal gradient across cracked cell junction',
@@ -164,7 +165,7 @@ export function getCameraPreviewSpec(
     const heatFinding = findings.find(
       (f) => f.panel_id === 'PANEL_STBD_B' && f.kind === 'hotspot',
     );
-    const peakC = heatFinding?.peak_temp_c ?? 88.4;
+    const peakC = heatFinding?.peak_temp_c ?? 89.6;
     return {
       panelId: 'PANEL_STBD_B',
       title: 'Starboard Solar Array B',
@@ -197,6 +198,22 @@ export function getCameraPreviewSpec(
       thermalCaption: 'Mild heat dissipation variance around deformed rib',
       depthDeltaMm: dentMm,
       depthCaption: `${dentMm.toFixed(1)} mm concave surface deflection measured`,
+    };
+  }
+
+  if (panelId === 'CORE_BUS') {
+    return {
+      panelId: 'CORE_BUS',
+      title: 'Core Spacecraft Bus',
+      defectTag: 'Nominal Avionics Hull',
+      hasDefect: false,
+      defectKind: 'nominal',
+      rgbCaption: 'MLI thermal blanket and fastener seams intact across bus face',
+      thermalPeakC: 29.1,
+      thermalAmbientC: 27.4,
+      thermalCaption: 'Uniform avionics bay thermal signature (27.4–29.1°C)',
+      depthDeltaMm: 0.1,
+      depthCaption: 'Hull bulkhead planar within 0.1 mm tolerance',
     };
   }
 

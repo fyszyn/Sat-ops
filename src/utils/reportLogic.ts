@@ -60,9 +60,9 @@ export function computePanelSeveritySeries(
   return [
     {
       panelId: 'PANEL_PORT_A',
-      score: portFinding ? portFinding.severity_score : 62.0,
-      severity: portFinding ? portFinding.severity : 'HIGH',
-      sourceNote: portFinding ? portFinding.kind : 'optical crack',
+      score: portFinding ? portFinding.severity_score : 0,
+      severity: portFinding ? portFinding.severity : 'NOMINAL',
+      sourceNote: portFinding ? portFinding.kind : 'nominal',
     },
     {
       panelId: 'PANEL_STBD_B',
@@ -92,14 +92,14 @@ export function computeHeatHistogram(
   // Collect baseline thermal samples from frames + panel inspections + findings
   const samples: number[] = frames.map((f) => f.telemetry.battery.temp_c);
 
-  // Add representative panel thermal telemetry points (port crack ~34.2°C, radiator ~42.1°C, hotspot peak)
+  // Add representative panel thermal telemetry points (port crack ~34.2°C, radiator ~42.1°C, hotspot gradient)
   samples.push(34.2, 36.4, 42.1, 58.2, 72.5);
 
   const hotspot = findings.find(
     (f) => f.panel_id === 'PANEL_STBD_B' && typeof f.peak_temp_c === 'number',
   );
-  const peakTempC = hotspot?.peak_temp_c ?? 88.4;
-  // Include hotspot zone readings around 88.4°C / peakTempC
+  const peakTempC = hotspot?.peak_temp_c ?? 89.6;
+  // Include hotspot zone readings around peakTempC
   samples.push(88.4, peakTempC);
 
   const bins: HeatHistogramBin[] = [
@@ -113,7 +113,7 @@ export function computeHeatHistogram(
       maxC: 95,
       count: 0,
       isOverThreshold: true,
-      highlightNote: `PANEL_STBD_B ~88.4°C (max ${peakTempC.toFixed(1)}°C)`,
+      highlightNote: `PANEL_STBD_B peak ${peakTempC.toFixed(1)}°C`,
     },
   ];
 
@@ -142,15 +142,15 @@ export function computeCoverageSummary(
   mission: MissionReplayData,
 ): CoverageSummary {
   const uniqueWaypoints = new Set(mission.frames.map((f) => f.waypoint.id));
-  const waypointsCompleted = Math.max(
-    mission.waypoints_done,
-    Math.min(6, uniqueWaypoints.size),
+  const waypointsTotal = Math.max(mission.frames.length, uniqueWaypoints.size, 1);
+  const waypointsCompleted = Math.min(
+    waypointsTotal,
+    Math.max(mission.waypoints_done, uniqueWaypoints.size),
   );
-  const waypointsTotal = 6;
   const coveragePct =
     waypointsCompleted >= waypointsTotal
-      ? 96
-      : Math.round((waypointsCompleted / waypointsTotal) * 96);
+      ? 100
+      : Math.round((waypointsCompleted / waypointsTotal) * 100);
 
   const panels = Array.from(
     new Set(
@@ -173,8 +173,11 @@ export function getAstronautRecommendations(
 ): AstronautRecommendation[] {
   const hotspot = findings.find((f) => f.panel_id === 'PANEL_STBD_B');
   const peakText = hotspot?.peak_temp_c
-    ? `${hotspot.peak_temp_c.toFixed(1)}°C (88.4°C zone)`
-    : '88.4°C';
+    ? `${hotspot.peak_temp_c.toFixed(1)}°C`
+    : '89.6°C';
+
+  const crack = findings.find((f) => f.panel_id === 'PANEL_PORT_A');
+  const crackText = crack?.crack_cm ? `${crack.crack_cm.toFixed(1)} cm` : '14.2 cm';
 
   const dent = findings.find((f) => f.panel_id === 'RAD_1');
   const dentText = dent?.dent_mm ? `${dent.dent_mm.toFixed(1)} mm` : '7.0 mm';
@@ -188,7 +191,7 @@ export function getAstronautRecommendations(
     {
       priority: 'HIGH',
       panelId: 'PANEL_PORT_A',
-      text: 'Schedule optical close-out and kapton tape stabilization on the surface crack across Array A-03 to prevent micro-fracture propagation during thermal cycling.',
+      text: `Schedule optical close-out and kapton tape stabilization on the ${crackText} hairline crack across Array A-03 to prevent micro-fracture propagation during thermal cycling.`,
     },
     {
       priority: 'MEDIUM',

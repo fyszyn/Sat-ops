@@ -130,16 +130,18 @@ export function PlaybackControls({
           onChange={(e) => onSeek(Number(e.target.value))}
           className="telemetry-scrubber w-full"
         />
-        <div className="mt-1.5 flex justify-between text-[11px] font-mono-tabular text-[var(--text-muted)]">
+        <div className="mt-1.5 flex items-center justify-between gap-1 overflow-x-auto pb-0.5 text-[10px] font-mono-tabular text-[var(--text-muted)]">
           {frames.map((f, idx) => (
             <button
               key={`tick-${f.waypoint.id}-${idx}`}
               type="button"
               onClick={() => onSeek(idx)}
-              className={`px-1 transition-colors hover:text-[var(--text-primary)] ${
+              className={`shrink-0 px-0.5 transition-colors hover:text-[var(--text-primary)] ${
                 idx === frameIndex
                   ? 'font-bold text-[var(--accent-ink)]'
-                  : ''
+                  : f.new_findings.length > 0 && idx <= frameIndex
+                    ? 'font-semibold text-[var(--alert)]'
+                    : ''
               }`}
             >
               {f.waypoint.id}

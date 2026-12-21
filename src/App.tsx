@@ -8,9 +8,9 @@ import type {
   AdminCommandType,
   AuditEntry,
   CameraMode,
-  ThemePresetId,
 } from './types/mission';
 import { useMissionStream } from './hooks/useMissionStream';
+import { getSensorForFinding } from './utils/missionLogic';
 import { normalizeAuditEntries } from './utils/reportLogic';
 import { HeaderBar } from './components/HeaderBar';
 import { SensorHealthStrip } from './components/SensorHealthStrip';
@@ -23,7 +23,6 @@ import { AdminDrawer } from './components/AdminDrawer';
 import { InspectionReportModal } from './components/InspectionReportModal';
 
 export default function App() {
-  const [theme, setTheme] = useState<ThemePresetId>('mission-control');
   const [cameraMode, setCameraMode] = useState<CameraMode>('RGB CAM');
 
   const {
@@ -54,9 +53,13 @@ export default function App() {
     normalizeAuditEntries(mission.audit, 'replay').reverse(),
   );
 
+  // Auto-switch the 3-Camera Preview tab to match the active sensor when a defect is detected
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    if (activeFrame.new_findings.length > 0) {
+      const targetSensor = getSensorForFinding(activeFrame.new_findings[0]);
+      setCameraMode(targetSensor);
+    }
+  }, [frameIndex, activeFrame]);
 
   const appendAudit = useCallback(
     (cmd: AdminCommandType, source: 'live' | 'replay') => {
@@ -108,7 +111,9 @@ export default function App() {
           setAdminPasscode(trimmed);
           setIsAdminUnlocked(true);
         } catch {
-          setAuthError('Unable to reach mission backend for passcode verification.');
+          setAuthError(
+            'Unable to reach mission backend for passcode verification.',
+          );
         } finally {
           setIsSubmittingCmd(false);
         }
@@ -235,8 +240,6 @@ export default function App() {
         <HeaderBar
           mode={mode}
           missionState={activeFrame.state}
-          activeTheme={theme}
-          onSelectTheme={setTheme}
           isAdminUnlocked={isAdminUnlocked}
           isEstopActive={isEstopActive}
           onOpenAdmin={() => setIsAdminOpen(true)}

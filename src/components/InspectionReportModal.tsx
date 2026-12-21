@@ -55,9 +55,9 @@ export function InspectionReportModal({
   const maxHeatCount = Math.max(1, ...heatBins.map((b) => b.count));
 
   // Battery & IMU timeline SVG coordinate mapping (360 x 140 chart area)
-  const batMin = 97.0;
+  const batMin = 94.0;
   const batMax = 100.0;
-  const yawMax = 180.0;
+  const yawMax = 360.0;
   const chartW = 360;
   const chartH = 120;
   const padX = 34;
@@ -191,7 +191,7 @@ export function InspectionReportModal({
                   02. Heat Histogram (°C)
                 </h3>
                 <span className="text-[11px] font-mono-tabular font-semibold text-[var(--alert)]">
-                  Peak ~88.4°C (max {peakTempC.toFixed(1)}°C)
+                  Peak {peakTempC.toFixed(1)}°C (&gt;65°C limit)
                 </span>
               </div>
 
@@ -199,7 +199,7 @@ export function InspectionReportModal({
                 viewBox="0 0 360 152"
                 className="mt-3 h-auto w-full"
                 role="img"
-                aria-label="Temperature distribution histogram showing thermal spike peaking near 88.4°C on PANEL_STBD_B"
+                aria-label={`Temperature distribution histogram showing thermal spike peaking at ${peakTempC.toFixed(1)}°C on PANEL_STBD_B`}
               >
                 {/* Threshold line at 65°C boundary (between bin 2 & bin 3) */}
                 <line
@@ -298,7 +298,7 @@ export function InspectionReportModal({
                 viewBox={`0 0 ${chartW} 148`}
                 className="mt-3 h-auto w-full"
                 role="img"
-                aria-label="Battery percentage and IMU yaw timeline across 7 mission replay frames"
+                aria-label={`Battery percentage and IMU yaw timeline across ${timeline.length} mission replay frames`}
               >
                 {/* Horizontal grid lines */}
                 {[0, 0.5, 1].map((t) => {
@@ -335,7 +335,7 @@ export function InspectionReportModal({
                   fontSize="8.5"
                   fontFamily="IBM Plex Mono, monospace"
                 >
-                  97%
+                  94%
                 </text>
                 <text
                   x={chartW - padX + 4}
@@ -345,7 +345,7 @@ export function InspectionReportModal({
                   fontSize="8.5"
                   fontFamily="IBM Plex Mono, monospace"
                 >
-                  180°
+                  360°
                 </text>
                 <text
                   x={chartW - padX + 4}
@@ -372,7 +372,7 @@ export function InspectionReportModal({
                   points={yawPoints}
                   fill="none"
                   stroke="var(--warn)"
-                  strokeWidth="2"
+                  strokeWidth="1.8"
                   strokeDasharray="4 2"
                   strokeLinejoin="round"
                 />
@@ -396,20 +396,25 @@ export function InspectionReportModal({
                     padY +
                     (1 - Math.min(1, Math.max(0, pt.yawDeg / yawMax))) * plotH;
 
+                  const keyTickIndices = new Set([0, 2, 4, 7, 9, 11, 13, timeline.length - 1]);
+                  const showLabel = timeline.length <= 10 || keyTickIndices.has(idx);
+
                   return (
                     <g key={`tl-${idx}`}>
-                      <circle cx={x} cy={batY} r="3" fill="var(--accent)" />
-                      <circle cx={x} cy={yawY} r="2.8" fill="var(--warn)" />
-                      <text
-                        x={x}
-                        y={138}
-                        textAnchor="middle"
-                        fill="var(--text-secondary)"
-                        fontSize="9"
-                        fontFamily="IBM Plex Mono, monospace"
-                      >
-                        {pt.waypointId}
-                      </text>
+                      <circle cx={x} cy={batY} r="2.6" fill="var(--accent)" />
+                      <circle cx={x} cy={yawY} r="2.2" fill="var(--warn)" />
+                      {showLabel ? (
+                        <text
+                          x={x}
+                          y={138}
+                          textAnchor="middle"
+                          fill="var(--text-secondary)"
+                          fontSize="8.5"
+                          fontFamily="IBM Plex Mono, monospace"
+                        >
+                          {pt.waypointId}
+                        </text>
+                      ) : null}
                     </g>
                   );
                 })}

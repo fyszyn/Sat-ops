@@ -1,10 +1,10 @@
 import type { Finding, ReplayFrame, SeverityLevel } from '../types/mission';
 import {
-  findDetectionFrameIndex,
-  getDetectedFindingIdsUpToFrame,
-  sortFindingsBySeverity,
+  formatMissionTimestamp,
+  getObservedFindingsUpToFrame,
+  getSensorForFinding,
 } from '../utils/missionLogic';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Radar } from 'lucide-react';
 
 interface FindingsFeedProps {
   findings: readonly Finding[];
@@ -23,14 +23,14 @@ const SEVERITY_STYLE: Record<
     glyph: '▲',
   },
   HIGH: {
-    color: 'var(--alert)',
-    bg: 'rgba(242, 84, 24, 0.10)',
-    glyph: '▲',
+    color: '#FB923C',
+    bg: 'rgba(251, 146, 60, 0.14)',
+    glyph: '◆',
   },
   MEDIUM: {
     color: 'var(--warn)',
     bg: 'rgba(245, 158, 11, 0.14)',
-    glyph: '◆',
+    glyph: '!',
   },
   LOW: {
     color: 'var(--accent-ink)',
@@ -45,8 +45,8 @@ export function FindingsFeed({
   activeFrameIndex,
   onJumpToFrame,
 }: FindingsFeedProps) {
-  const sortedFindings = sortFindingsBySeverity(findings);
-  const detectedIds = getDetectedFindingIdsUpToFrame(frames, activeFrameIndex);
+  const observedItems = getObservedFindingsUpToFrame(frames, activeFrameIndex);
+  const baseTs = frames[0]?.ts ?? 0;
 
   return (
     <section
@@ -56,109 +56,120 @@ export function FindingsFeed({
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Findings Feed
+            Live Findings Feed
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Sorted by severity score · {detectedIds.size}/{sortedFindings.length}{' '}
-            observed at current frame
+            Dynamic detection log · {observedItems.length}/{findings.length}{' '}
+            discovered at {frames[activeFrameIndex]?.waypoint.id ?? 'W1'}
           </p>
         </div>
       </div>
 
-      <div
-        data-testid="findings-list"
-        className="flex flex-col gap-3 p-4"
-      >
-        {sortedFindings.length === 0 ? (
-          <p className="rounded border border-[var(--border)] bg-[var(--panel-alt)] px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
-            No structural or thermal findings recorded in mission log.
-          </p>
+      <div data-testid="findings-list" className="flex flex-col gap-3 p-4">
+        {observedItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded border border-dashed border-[var(--border)] bg-[var(--panel-alt)] px-4 py-8 text-center">
+            <Radar
+              className="h-5 w-5 text-[var(--accent-ink)]"
+              aria-hidden="true"
+            />
+            <p className="text-xs font-medium text-[var(--text-primary)]">
+              No defects detected yet
+            </p>
+            <p className="max-w-xs text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              Play or scrub forward along the lawnmower sweep to log defects
+              dynamically as the drone passes over damaged coordinates.
+            </p>
+          </div>
         ) : (
-          sortedFindings.map((finding) => {
-            const sev = SEVERITY_STYLE[finding.severity];
-            const isObserved = detectedIds.has(finding.id);
-            const detectionFrameIdx = findDetectionFrameIndex(
-              frames,
-              finding.id,
-            );
-            const detectionWp =
-              detectionFrameIdx >= 0
-                ? frames[detectionFrameIdx].waypoint.id
-                : null;
-            const confLabel =
-              finding.yolo_conf > 0
-                ? `${Math.round(finding.yolo_conf * 100)}% YOLO`
-                : '0% (Depth)';
+          observedItems.map(
+            ({
+              finding,
+              discoveryFrameIndex,
+              discoveryTs,
+              discoveryWaypointId,
+              isNewOnCurrentFrame,
+            }) => {
+              const sev = SEVERITY_STYLE[finding.severity];
+              const sensorLabel = getSensorForFinding(finding);
+              const confLabel =
+                finding.yolo_conf > 0
+                  ? `${Math.round(finding.yolo_conf * 100)}% YOLO`
+                  : 'Depth Δ';
+              const elapsedLabel = formatMissionTimestamp(discoveryTs, baseTs);
 
-            return (
-              <article
-                key={finding.id}
-                data-testid={`finding-card-${finding.id}`}
-                data-observed={isObserved ? 'true' : 'false'}
-                className={`rounded border p-3.5 transition-opacity ${
-                  isObserved
-                    ? 'border-[var(--border)] bg-[var(--panel-alt)] opacity-100'
-                    : 'border-[var(--border)] bg-[var(--panel-alt)] opacity-70'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold font-mono-tabular whitespace-nowrap shrink-0"
-                      style={{
-                        borderColor: sev.color,
-                        backgroundColor: sev.bg,
-                        color: sev.color,
-                      }}
-                    >
-                      <span aria-hidden="true">{sev.glyph}</span>
-                      <span>{finding.severity}</span>
-                    </span>
+              return (
+                <article
+                  key={finding.id}
+                  data-testid={`finding-card-${finding.id}`}
+                  data-observed="true"
+                  className="rounded border bg-[var(--panel-alt)] p-3.5 transition-colors"
+                  style={{
+                    borderColor: isNewOnCurrentFrame ? sev.color : 'var(--border)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold font-mono-tabular whitespace-nowrap shrink-0"
+                        style={{
+                          borderColor: sev.color,
+                          backgroundColor: sev.bg,
+                          color: sev.color,
+                        }}
+                      >
+                        <span aria-hidden="true">{sev.glyph}</span>
+                        <span>{finding.severity}</span>
+                      </span>
 
-                    <span className="text-sm font-bold font-mono-tabular text-[var(--text-primary)]">
-                      {finding.panel_id}
-                    </span>
+                      <span className="text-sm font-bold font-mono-tabular text-[var(--text-primary)]">
+                        {finding.panel_id}
+                      </span>
+
+                      {isNewOnCurrentFrame && (
+                        <span className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold font-mono-tabular text-[var(--accent-contrast)]">
+                          DETECTED
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 font-mono-tabular">
+                      <span className="text-xs text-[var(--text-secondary)]">
+                        SCORE{' '}
+                        <strong className="text-sm text-[var(--text-primary)]">
+                          {finding.severity_score.toFixed(1)}
+                        </strong>
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 font-mono-tabular">
-                    <span className="text-xs text-[var(--text-secondary)]">
-                      SCORE{' '}
-                      <strong className="text-sm text-[var(--text-primary)]">
-                        {finding.severity_score.toFixed(1)}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--text-primary)]">
+                    {finding.note}
+                  </p>
 
-                <p className="mt-2 text-xs leading-relaxed text-[var(--text-primary)]">
-                  {finding.note}
-                </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{sensorLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>CONF {confLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        LOGGED {discoveryWaypointId} ({elapsedLabel})
+                      </span>
+                    </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-[11px] font-mono-tabular text-[var(--text-secondary)]">
-                  <div className="flex items-center gap-2">
-                    <span>CONF {confLabel}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {isObserved
-                        ? `OBSERVED (${detectionWp ?? 'LIVE'})`
-                        : `UPCOMING (${detectionWp ?? 'QUEUE'})`}
-                    </span>
-                  </div>
-
-                  {detectionFrameIdx >= 0 && (
                     <button
                       type="button"
-                      onClick={() => onJumpToFrame(detectionFrameIdx)}
+                      onClick={() => onJumpToFrame(discoveryFrameIndex)}
                       className="inline-flex items-center gap-1 text-[var(--accent-ink)] hover:underline whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
-                      <span>Inspect {detectionWp}</span>
+                      <span>Inspect {discoveryWaypointId}</span>
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     </button>
-                  )}
-                </div>
-              </article>
-            );
-          })
+                  </div>
+                </article>
+              );
+            },
+          )
         )}
       </div>
     </section>
